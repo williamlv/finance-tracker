@@ -1,0 +1,12 @@
+# 本地数据库（含数据，不纳入版本库）
+data.sqlite
+data.sqlite-journal
+data.sqlite-wal
+data.sqlite-shm
+
+# 导出的备份文件
+finance_portfolio_backup_*.json
+
+# 依赖与系统文件
+node_modules/
+.DS_Store

@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人理财资产管理与持仓追踪</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="app.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-logo">
+                <i class="fa-solid fa-wallet text-gradient"></i>
+                <h1>理财资产持仓追踪 <span>Portfolio Tracker</span></h1>
+            </div>
+            <div class="header-actions">
+                <button id="theme-toggle" class="btn btn-secondary btn-icon" title="切换主题">
+                    <i class="fa-solid fa-moon"></i>
+                </button>
+                <button id="export-data" class="btn btn-secondary" title="备份数据">
+                    <i class="fa-solid fa-download"></i> 导出备份
+                </button>
+                <button id="import-data-btn" class="btn btn-secondary" title="恢复数据">
+                    <i class="fa-solid fa-upload"></i> 导入备份
+                </button>
+                <input type="file" id="import-file" style="display: none;" accept=".json">
+            </div>
+        </header>
+
+        <!-- Main Dashboard -->
+        <main class="app-main">
+            <!-- Summary Stats Card Grid -->
+            <section class="summary-section">
+                <div class="stat-card total-value">
+                    <div class="stat-icon"><i class="fa-solid fa-chart-line"></i></div>
+                    <div class="stat-details">
+                        <span class="stat-label">总资产 (元)</span>
+                        <h2 id="total-assets">0.00</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card total-cost">
+                    <div class="stat-icon"><i class="fa-solid fa-coins"></i></div>
+                    <div class="stat-details">
+                        <span class="stat-label">总持仓成本 (元)</span>
+                        <h2 id="total-cost">0.00</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card total-profit">
+                    <div class="stat-icon"><i class="fa-solid fa-money-bill-trend-up"></i></div>
+                    <div class="stat-details">
+                        <span class="stat-label">总持仓收益 (元)</span>
+                        <h2 id="total-profit">0.00</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card total-yield">
+                    <div class="stat-icon"><i class="fa-solid fa-percent"></i></div>
+                    <div class="stat-details">
+                        <span class="stat-label">总持仓收益率</span>
+                        <h2 id="total-yield">0.00%</h2>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Dashboard Content Layout -->
+            <div class="content-grid">
+                <!-- Left: Holdings Table -->
+                <section class="holdings-section">
+                    <div class="section-header">
+                        <h2><i class="fa-solid fa-list-check"></i> 持仓理财明细</h2>
+                        <div style="display:flex; gap:10px;">
+                            <button id="refresh-quotes" class="btn btn-secondary" title="自动拉取所有基金/股票行情，并刷新外币汇率">
+                                <i class="fa-solid fa-rotate"></i> 刷新行情/汇率
+                            </button>
+                            <button id="open-add-modal" class="btn btn-primary">
+                                <i class="fa-solid fa-plus"></i> 新增产品
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Desktop View Table -->
+                    <div class="table-container">
+                        <table class="holdings-table">
+                            <thead>
+                                <tr>
+                                    <th>产品信息</th>
+                                    <th class="text-right">持仓份额</th>
+                                    <th class="text-right">买入成本价 (元)</th>
+                                    <th class="text-right">当前净值 (元)</th>
+                                    <th class="text-right">持仓成本 (元)</th>
+                                    <th class="text-right">当前市值 (元)</th>
+                                    <th class="text-right">持仓收益 / 收益率</th>
+                                    <th class="text-center">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="holdings-tbody">
+                                <!-- Dynamic rows go here -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Mobile View Cards -->
+                    <div class="mobile-holdings-list" id="mobile-holdings-list">
+                        <!-- Dynamic cards go here -->
+                    </div>
+
+                    <!-- Empty State -->
+                    <div id="empty-state" class="empty-state hidden">
+                        <i class="fa-solid fa-folder-open"></i>
+                        <p>暂无理财持仓数据，点击上方“新增理财产品”开始追踪吧！</p>
+                    </div>
+                </section>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="app-footer">
+            <p>理财有风险，投资需谨慎 &copy; 2026 个人财务管理追踪工具. 数据保存在本地 SQLite 数据库 (data.sqlite)。</p>
+        </footer>
+    </div>
+
+    <!-- Add/Edit Modal -->
+    <div id="product-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modal-title">新增理财持仓</h3>
+                <span class="close-modal" id="close-modal">&times;</span>
+            </div>
+            <form id="product-form" class="modal-body">
+                <input type="hidden" id="product-id">
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="product-type-select">产品类型 <span class="required">*</span></label>
+                        <select id="product-type-select" required>
+                            <option value="理财">理财</option>
+                            <option value="基金">基金</option>
+                            <option value="股票">股票</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="product-institution-select">银行 / 机构 <span class="required">*</span></label>
+                        <select id="product-institution-select" required>
+                            <!-- options injected dynamically -->
+                        </select>
+                        <input type="text" id="product-institution-new" autocomplete="off" placeholder="输入新机构名称（如：招商银行）" style="display:none; margin-top:8px;">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="product-name">产品名称 <span class="required">*</span></label>
+                    <input type="text" id="product-name" required placeholder="如：某理财/基金/股票名称">
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="product-currency-select">货币 <span class="required">*</span></label>
+                        <select id="product-currency-select" required>
+                            <option value="CNY">人民币 CNY</option>
+                            <option value="USD">美元 USD</option>
+                            <option value="HKD">港币 HKD</option>
+                            <option value="EUR">欧元 EUR</option>
+                            <option value="JPY">日元 JPY</option>
+                            <option value="GBP">英镑 GBP</option>
+                            <option value="AUD">澳元 AUD</option>
+                            <option value="SGD">新元 SGD</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="fx-rate-group" style="display:none;">
+                        <label for="product-fx-rate">汇率 <span class="field-hint" id="fx-rate-hint">(1 外币 = ? 元)</span></label>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <input type="number" id="product-fx-rate" step="any" min="0.000001" placeholder="自动获取，可手改" style="flex:1;">
+                            <button type="button" id="fetch-fx-btn" class="btn btn-secondary btn-sm" title="获取当前汇率"><i class="fa-solid fa-rotate"></i></button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="product-code">产品代码 <span id="code-hint" class="field-hint"></span></label>
+                        <input type="text" id="product-code" placeholder="选填，如理财产品编号">
+                    </div>
+                    <div class="form-group">
+                        <label for="holding-shares">持仓份额 <span class="required">*</span></label>
+                        <input type="number" id="holding-shares" step="any" min="0.000001" required placeholder="如：10000.0000">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="total-cost-input">持仓总成本 (元)</label>
+                        <input type="number" id="total-cost-input" step="any" min="0.000001" placeholder="选填，输入可倒推成本价">
+                    </div>
+                    <div class="form-group">
+                        <label for="cost-price">成本价 (均价) <span class="required">*</span></label>
+                        <input type="number" id="cost-price" step="any" min="0.000001" value="1.0000" required placeholder="买入时的单位净值">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="current-net-value">当前净值 <span class="required">*</span></label>
+                        <input type="number" id="current-net-value" step="any" min="0.000001" value="1.0000" required placeholder="当前的最新单位净值">
+                    </div>
+                    <div class="form-group">
+                        <label for="profit-input">持仓收益 (元)</label>
+                        <input type="number" id="profit-input" step="any" placeholder="选填，输入可倒推当前净值">
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="cancel-btn">取消</button>
+                    <button type="submit" class="btn btn-primary" id="save-btn">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Quick Net Value Edit Modal -->
+    <div id="netvalue-modal" class="modal">
+        <div class="modal-content modal-sm">
+            <div class="modal-header">
+                <h3>更新净值</h3>
+                <span class="close-modal" id="close-netvalue-modal">&times;</span>
+            </div>
+            <form id="netvalue-form" class="modal-body">
+                <input type="hidden" id="netvalue-product-id">
+                <div class="form-group">
+                    <label id="netvalue-product-label" class="mb-2">产品名称</label>
+                    <input type="number" id="quick-net-value" step="any" min="0.000001" required placeholder="输入最新单位净值">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="cancel-netvalue-btn">取消</button>
+                    <button type="submit" class="btn btn-primary">更新</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="toast"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
