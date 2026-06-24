@@ -437,6 +437,35 @@ body {
     color: var(--danger);
 }
 
+/* 类型筛选标签 */
+.filter-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.filter-tab {
+    background-color: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    padding: 6px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+.filter-tab:hover {
+    color: var(--text-primary);
+    border-color: var(--primary);
+}
+.filter-tab.active {
+    background-color: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+    font-weight: 600;
+}
+
 /* Currency badge + 折算提示 */
 .currency-badge {
     display: inline-block;
@@ -556,6 +585,21 @@ body {
     font-size: 12px;
     color: var(--text-muted);
     font-weight: 500;
+}
+.btn-rename-inst {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 11px;
+    padding: 3px 5px;
+    margin-left: 8px;
+    border-radius: 4px;
+    transition: all var(--transition-fast);
+}
+.btn-rename-inst:hover {
+    color: var(--primary);
+    background-color: var(--bg-tertiary);
 }
 
 /* Institution group header (mobile) */

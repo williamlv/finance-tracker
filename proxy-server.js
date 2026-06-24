@@ -29,6 +29,7 @@
  *     POST   /api/products/:id/nav     更新净值（写入历史）
  *     POST   /api/products/:id/fx      更新汇率
  *     GET    /api/products/:id/history 净值历史
+ *     POST   /api/institutions/rename  机构改名（批量更新该机构所有产品）
  *     POST   /api/import               批量替换（备份恢复 / 首次迁移）
  */
 
@@ -369,6 +370,18 @@ async function handleApi(req, res, u) {
             return sendJSON(res, 200, getHistory(id));
         }
         return sendJSON(res, 405, { error: '方法不允许' });
+    }
+
+    if (sub === 'institutions') {
+        if (parts[2] === 'rename' && req.method === 'POST') {
+            const body = await readBody(req);
+            const from = (body.from || '').trim();
+            const to = (body.to || '').trim();
+            if (!from || !to) return sendJSON(res, 400, { error: '机构名称不能为空' });
+            const info = db.prepare('UPDATE products SET institution = ? WHERE institution = ?').run(to, from);
+            return sendJSON(res, 200, { changed: info.changes, products: listProducts() });
+        }
+        return sendJSON(res, 404, { error: 'API not found' });
     }
 
     if (sub === 'import' && req.method === 'POST') {

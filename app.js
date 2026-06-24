@@ -14,6 +14,9 @@ class PortfolioApp {
         // Quote proxy base URL (override via localStorage if your proxy runs elsewhere)
         this.proxyBase = localStorage.getItem('finance-proxy-base') || 'http://localhost:8787';
 
+        // 类型筛选：all / 理财 / 基金 / 股票（记住上次选择）
+        this.typeFilter = localStorage.getItem('finance-type-filter') || 'all';
+
         // 首次启动不预置任何持仓（保持空，自行录入）。
         // 如需示例数据可在此处自行添加，注意不要把真实持仓写进源码。
         this.defaultProducts = [];
@@ -121,6 +124,7 @@ class PortfolioApp {
         // Trigger buttons
         this.openAddModalBtn = document.getElementById('open-add-modal');
         this.refreshAllBtn = document.getElementById('refresh-quotes');
+        this.typeFilterTabs = document.getElementById('type-filter-tabs');
         this.closeModalBtn = document.getElementById('close-modal');
         this.cancelModalBtn = document.getElementById('cancel-btn');
         this.closeNetValueModalBtn = document.getElementById('close-netvalue-modal');
@@ -154,6 +158,15 @@ class PortfolioApp {
         // Refresh all fund/stock quotes
         if (this.refreshAllBtn) {
             this.refreshAllBtn.addEventListener('click', () => this.refreshAllQuotes());
+        }
+
+        // 类型筛选标签
+        if (this.typeFilterTabs) {
+            this.typeFilterTabs.addEventListener('click', (e) => {
+                const btn = e.target.closest('.filter-tab');
+                if (!btn) return;
+                this.setTypeFilter(btn.getAttribute('data-filter'));
+            });
         }
         this.closeModalBtn.addEventListener('click', () => this.closeProductModal());
         this.cancelModalBtn.addEventListener('click', () => this.closeProductModal());
@@ -371,6 +384,45 @@ class PortfolioApp {
     }
 
     // Populate the institution <select>; optionally pre-select a value
+    // 切换类型筛选
+    setTypeFilter(filter) {
+        this.typeFilter = filter || 'all';
+        localStorage.setItem('finance-type-filter', this.typeFilter);
+        this.syncFilterTabs();
+        this.render();
+    }
+
+    // 同步标签高亮
+    syncFilterTabs() {
+        if (!this.typeFilterTabs) return;
+        this.typeFilterTabs.querySelectorAll('.filter-tab').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-filter') === this.typeFilter);
+        });
+    }
+
+    // 重命名机构（会更新该机构下所有产品）
+    async renameInstitution(oldName) {
+        const input = prompt(`将机构「${oldName}」重命名为：`, oldName);
+        if (input == null) return; // 取消
+        const to = input.trim();
+        if (!to || to === oldName) return;
+        try {
+            const r = await this.api('/institutions/rename', {
+                method: 'POST', body: JSON.stringify({ from: oldName, to })
+            });
+            // 迁移折叠状态
+            if (this.collapsedGroups.has(oldName)) {
+                this.collapsedGroups.delete(oldName);
+                this.collapsedGroups.add(to);
+                localStorage.setItem('finance-portfolio-collapsed', JSON.stringify([...this.collapsedGroups]));
+            }
+            this.showToast(`已重命名为「${to}」，更新 ${r.changed} 个产品`, 'success');
+            await this.refreshProducts();
+        } catch (e) {
+            this.showToast(`重命名失败：${e.message}`, 'error');
+        }
+    }
+
     // Collapse / expand an institution group
     toggleGroup(name) {
         if (this.collapsedGroups.has(name)) {
@@ -746,11 +798,26 @@ class PortfolioApp {
 
         this.totalYieldEl.textContent = (profit >= 0 ? '+' : '') + metrics.totalYield.toFixed(2) + '%';
 
+        // 同步类型筛选标签高亮
+        this.syncFilterTabs();
+
         // Clear dynamic elements
         this.holdingsTbody.innerHTML = '';
         this.mobileHoldingsList.innerHTML = '';
 
+        // 应用类型筛选
+        const visibleProducts = this.typeFilter === 'all'
+            ? this.products
+            : this.products.filter(p => (p.type || '理财') === this.typeFilter);
+
+        const emptyP = this.emptyStateEl.querySelector('p');
         if (this.products.length === 0) {
+            if (emptyP) emptyP.textContent = '暂无理财持仓数据，点击上方“新增产品”开始追踪吧！';
+            this.emptyStateEl.classList.remove('hidden');
+            return;
+        }
+        if (visibleProducts.length === 0) {
+            if (emptyP) emptyP.textContent = `当前筛选「${this.typeFilter}」下暂无持仓。`;
             this.emptyStateEl.classList.remove('hidden');
             return;
         }
@@ -761,7 +828,7 @@ class PortfolioApp {
         const fmt2 = (n) => n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const groups = [];
         const groupMap = new Map();
-        this.products.forEach(p => {
+        visibleProducts.forEach(p => {
             const inst = (p.institution || '').trim() || '未分类';
             if (!groupMap.has(inst)) {
                 const g = { name: inst, items: [] };
@@ -796,6 +863,7 @@ class PortfolioApp {
                     <i class="fa-solid fa-chevron-down group-toggle-icon"></i>
                     <span class="group-name"><i class="fa-solid fa-building-columns"></i> ${group.name}</span>
                     <span class="group-count">${group.items.length} 项</span>
+                    <button class="btn-rename-inst" data-rename-institution="${group.name}" title="重命名机构"><i class="fa-solid fa-pen"></i></button>
                 </td>
                 <td class="text-right monospace">${fmt2(gCost)}</td>
                 <td class="text-right monospace">${fmt2(gValue)}</td>
@@ -812,7 +880,7 @@ class PortfolioApp {
             ghdr.className = 'mobile-group-header' + (isCollapsed ? ' collapsed' : '');
             ghdr.setAttribute('data-group-toggle', group.name);
             ghdr.innerHTML = `
-                <div class="group-name"><i class="fa-solid fa-chevron-down group-toggle-icon"></i> <i class="fa-solid fa-building-columns"></i> ${group.name} <span class="group-count">${group.items.length} 项</span></div>
+                <div class="group-name"><i class="fa-solid fa-chevron-down group-toggle-icon"></i> <i class="fa-solid fa-building-columns"></i> ${group.name} <span class="group-count">${group.items.length} 项</span> <button class="btn-rename-inst" data-rename-institution="${group.name}" title="重命名机构"><i class="fa-solid fa-pen"></i></button></div>
                 <div class="mobile-group-subtotal ${gProfitClass}">市值 ${fmt2(gValue)} ｜ ${gSign}${fmt2(gProfit)} (${gSign}${gRate.toFixed(2)}%)</div>
             `;
             this.mobileHoldingsList.appendChild(ghdr);
@@ -946,6 +1014,14 @@ class PortfolioApp {
             el.addEventListener('click', (e) => {
                 if (e.target.closest('button, a, input')) return;
                 this.toggleGroup(el.getAttribute('data-group-toggle'));
+            });
+        });
+
+        // 重命名机构
+        document.querySelectorAll('.btn-rename-inst').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.renameInstitution(btn.getAttribute('data-rename-institution'));
             });
         });
 
