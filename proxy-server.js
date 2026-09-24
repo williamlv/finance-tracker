@@ -432,15 +432,67 @@ function parseSinaStock(text, sym) {
     return { code: sym, name: f[0], price, time: (date + ' ' + time).trim() };
 }
 
+// 解析东方财富 pingzhongdata/{code}.js：取基金名称 + 单位净值走势最后一条（最新官方净值）
+function parsePingzhong(text, code) {
+    const nameM = text.match(/var\s+fS_name\s*=\s*"([^"]*)"/);
+    const m = text.match(/Data_netWorthTrend\s*=\s*(\[[\s\S]*?\]);/);
+    if (!m) return null;
+    let arr;
+    try { arr = JSON.parse(m[1]); } catch (e) { return null; }
+    if (!Array.isArray(arr) || arr.length === 0) return null;
+    const last = arr[arr.length - 1];
+    const nav = Number(last.y);
+    if (!(nav > 0)) return null;
+    // x 为北京时间当日 0 点的毫秒时间戳，+8h 后取 UTC 日期即为净值日
+    const jzrq = new Date(Number(last.x) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    return {
+        code,
+        name: nameM ? nameM[1] : '',
+        jzrq,
+        dwjz: String(nav),
+        gsz: null,
+        gszzl: null,
+        gztime: null,
+        source: 'official'
+    };
+}
+
 async function handleFund(code, res) {
     if (!/^\d{6}$/.test(code)) return sendJSON(res, 400, { error: '基金代码应为6位数字' });
-    const url = `https://fundgz.1234567.com.cn/js/${code}.js?rt=${Date.now()}`;
-    const { buf } = await httpsGet(url, {
-        'Referer': 'https://fund.eastmoney.com/',
-        'User-Agent': 'Mozilla/5.0'
-    });
-    const d = parseFund(buf.toString('utf8'));
-    if (!d) return sendJSON(res, 502, { error: '基金数据解析失败（代码可能不存在或非交易日无估值）' });
+    const errs = [];
+    let d = null;
+
+    // 1) 优先：天天基金盘中估值（该接口目前可能已失效，失败则回退）
+    try {
+        const { status, buf } = await httpsGet(`https://fundgz.1234567.com.cn/js/${code}.js?rt=${Date.now()}`, {
+            'Referer': 'https://fund.eastmoney.com/',
+            'User-Agent': 'Mozilla/5.0'
+        });
+        if (status === 200) d = parseFund(buf.toString('utf8'));
+        if (d) d.source = 'estimate';
+        else errs.push(`估值接口不可用(HTTP ${status})`);
+    } catch (e) {
+        errs.push(`估值接口 ${e.message}`);
+    }
+
+    // 2) 回退：东方财富官方单位净值
+    if (!d || !(Number(d.gsz) > 0 || Number(d.dwjz) > 0)) {
+        try {
+            const { status, buf } = await httpsGet(`https://fund.eastmoney.com/pingzhongdata/${code}.js?v=${Date.now()}`, {
+                'Referer': 'https://fund.eastmoney.com/',
+                'User-Agent': 'Mozilla/5.0'
+            });
+            const o = status === 200 ? parsePingzhong(buf.toString('utf8'), code) : null;
+            if (o) d = o;
+            else errs.push(`净值接口无数据(HTTP ${status})`);
+        } catch (e) {
+            errs.push(`净值接口 ${e.message}`);
+        }
+    }
+
+    if (!d) {
+        return sendJSON(res, 502, { error: `基金 ${code} 数据获取失败：${errs.join('；')}。请确认代码正确` });
+    }
     sendJSON(res, 200, d);
 }
 
@@ -550,4 +602,4 @@ if (require.main === module) {
 }
 
 // 导出解析函数便于单测
-module.exports = { parseFund, parseSinaStock };
+module.exports = { parseFund, parseSinaStock, parsePingzhong };

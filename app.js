@@ -675,7 +675,8 @@ class PortfolioApp {
                 method: 'POST', body: JSON.stringify({ nav: q.value, source: src })
             });
             await this.refreshProducts();
-            this.showToast(`「${p.name}」已更新：${q.value}${q.estimate ? '（盘中估值）' : ''}`, 'success');
+            const tag = q.estimate ? '（盘中估值）' : (q.time ? `（净值日 ${q.time}）` : '');
+            this.showToast(`「${p.name}」已更新：${q.value}${tag}`, 'success');
         } catch (err) {
             if (btn) btn.classList.remove('spinning');
             this.showToast(`拉取失败：${err.message}（请确认代理已启动）`, 'error');
