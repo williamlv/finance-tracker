@@ -437,6 +437,24 @@ body {
     color: var(--danger);
 }
 
+/* 拖拽排序 */
+.drag-handle {
+    color: var(--text-muted);
+    margin-right: 8px;
+    cursor: grab;
+    font-size: 12px;
+    opacity: 0.5;
+    transition: opacity var(--transition-fast);
+}
+.draggable-item:hover .drag-handle {
+    opacity: 1;
+}
+.draggable-item.dragging {
+    opacity: 0.4;
+    outline: 2px dashed var(--primary);
+    outline-offset: -2px;
+}
+
 /* 类型筛选标签 */
 .filter-tabs {
     display: flex;

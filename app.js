@@ -160,6 +160,10 @@ class PortfolioApp {
             this.refreshAllBtn.addEventListener('click', () => this.refreshAllQuotes());
         }
 
+        // 拖拽排序（桌面表格 + 移动卡片），仅限同一机构内
+        this.setupDragSort(this.holdingsTbody);
+        this.setupDragSort(this.mobileHoldingsList);
+
         // 类型筛选标签
         if (this.typeFilterTabs) {
             this.typeFilterTabs.addEventListener('click', (e) => {
@@ -384,6 +388,70 @@ class PortfolioApp {
     }
 
     // Populate the institution <select>; optionally pre-select a value
+    // 在容器上启用拖拽排序（事件委托，渲染后无需重新绑定）
+    setupDragSort(container) {
+        if (!container) return;
+        const SEL = '.draggable-item';
+        let dragEl = null;
+        let startOrder = '';
+
+        const groupIds = (group) => [...container.querySelectorAll(SEL)]
+            .filter(el => el.dataset.group === group)
+            .map(el => el.dataset.id);
+
+        container.addEventListener('dragstart', (e) => {
+            const el = e.target.closest(SEL);
+            if (!el) return;
+            dragEl = el;
+            startOrder = groupIds(el.dataset.group).join(',');
+            el.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', el.dataset.id); // Firefox 需要
+        });
+
+        container.addEventListener('dragover', (e) => {
+            if (!dragEl) return;
+            const over = e.target.closest(SEL);
+            // 只允许在同一机构内移动
+            if (!over || over === dragEl || over.dataset.group !== dragEl.dataset.group) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const rect = over.getBoundingClientRect();
+            if (e.clientY - rect.top > rect.height / 2) over.after(dragEl);
+            else over.before(dragEl);
+        });
+
+        container.addEventListener('drop', (e) => {
+            if (dragEl) e.preventDefault();
+        });
+
+        container.addEventListener('dragend', () => {
+            if (!dragEl) return;
+            const group = dragEl.dataset.group;
+            dragEl.classList.remove('dragging');
+            dragEl = null;
+            const newIds = groupIds(group);
+            if (newIds.join(',') !== startOrder) this.saveGroupOrder(newIds);
+        });
+    }
+
+    // 保存某机构内的新顺序：只在该组原有的位置槽里重排，不影响其他机构/被筛选隐藏的产品
+    async saveGroupOrder(newIds) {
+        const all = this.products.map(p => p.id);
+        const moved = new Set(newIds);
+        const slots = [];
+        all.forEach((id, i) => { if (moved.has(id)) slots.push(i); });
+        const next = all.slice();
+        slots.forEach((slot, k) => { next[slot] = newIds[k]; });
+        try {
+            await this.api('/products/reorder', { method: 'POST', body: JSON.stringify({ ids: next }) });
+            await this.refreshProducts();
+        } catch (e) {
+            this.showToast(`保存排序失败：${e.message}`, 'error');
+            await this.refreshProducts(); // 回滚到服务器顺序
+        }
+    }
+
     // 切换类型筛选
     setTypeFilter(filter) {
         this.typeFilter = filter || 'all';
@@ -920,10 +988,14 @@ class PortfolioApp {
             // Desktop Table row
             const tr = document.createElement('tr');
             if (isCollapsed) tr.style.display = 'none';
+            tr.draggable = true;
+            tr.dataset.id = p.id;
+            tr.dataset.group = group.name;
+            tr.className = 'draggable-item';
             tr.innerHTML = `
                 <td>
                     <div class="product-info-cell">
-                        <span class="product-name">${typeBadge}${curBadge}${p.name}</span>
+                        <span class="product-name"><i class="fa-solid fa-grip-vertical drag-handle" title="拖拽调整顺序（同机构内）"></i>${typeBadge}${curBadge}${p.name}</span>
                         ${p.code ? `<span class="product-code">${p.code}</span>` : ''}
                     </div>
                 </td>
@@ -958,12 +1030,15 @@ class PortfolioApp {
 
             // Mobile Card
             const card = document.createElement('div');
-            card.className = 'mobile-card';
+            card.className = 'mobile-card draggable-item';
             if (isCollapsed) card.style.display = 'none';
+            card.draggable = true;
+            card.dataset.id = p.id;
+            card.dataset.group = group.name;
             card.innerHTML = `
                 <div class="mobile-card-header">
                     <div class="product-info-cell">
-                        <span class="product-name" style="font-size:14px;">${typeBadge}${curBadge}${p.name}</span>
+                        <span class="product-name" style="font-size:14px;"><i class="fa-solid fa-grip-vertical drag-handle"></i>${typeBadge}${curBadge}${p.name}</span>
                         ${p.code ? `<span class="product-code">${p.code}</span>` : ''}
                     </div>
                 </div>

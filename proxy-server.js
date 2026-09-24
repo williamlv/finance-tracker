@@ -29,6 +29,7 @@
  *     POST   /api/products/:id/nav     更新净值（写入历史）
  *     POST   /api/products/:id/fx      更新汇率
  *     GET    /api/products/:id/history 净值历史
+ *     POST   /api/products/reorder     保存排序，body { ids: [...] }
  *     POST   /api/institutions/rename  机构改名（批量更新该机构所有产品）
  *     POST   /api/import               批量替换（备份恢复 / 首次迁移）
  */
@@ -327,6 +328,21 @@ async function handleApi(req, res, u) {
         const action = parts[3];
 
         if (!id && req.method === 'GET') {
+            return sendJSON(res, 200, listProducts());
+        }
+        // 批量保存排序：body { ids: [按新顺序排列的全部产品 id] }
+        if (id === 'reorder' && !action && req.method === 'POST') {
+            const body = await readBody(req);
+            if (!Array.isArray(body.ids)) return sendJSON(res, 400, { error: 'ids 必须是数组' });
+            const stmt = db.prepare('UPDATE products SET sort_order = ? WHERE id = ?');
+            db.exec('BEGIN');
+            try {
+                body.ids.forEach((pid, i) => stmt.run(i + 1, String(pid)));
+                db.exec('COMMIT');
+            } catch (e) {
+                db.exec('ROLLBACK');
+                throw e;
+            }
             return sendJSON(res, 200, listProducts());
         }
         if (!id && req.method === 'POST') {

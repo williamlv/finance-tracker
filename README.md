@@ -108,7 +108,9 @@ finance-tracker/
 
 ### 3. 机构分组与折叠
 
-持仓按机构分组显示，每组表头给出该机构的 **成本 / 市值 / 收益小计**。点击机构表头可**折叠 / 展开**该组，折叠状态会记住（存浏览器本地）。
+持仓按机构分组显示，每组表头给出该机构的 **成本 / 市值 / 收益小计**。点击机构表头可**折叠 / 展开**该组，折叠状态会记住（存浏览器本地）。机构表头的 ✏️ 可**重命名机构**（该机构下所有产品同步更新）。
+
+**拖拽排序**：按住产品行左侧的 ⋮⋮ 拖动，可在**同一机构内**调整顺序，松手自动保存到数据库（不能拖到其他机构）。
 
 ### 4. 多币种与人民币换算
 
@@ -180,6 +182,8 @@ finance-tracker/
 | POST | `/api/products/:id/nav` | 更新净值并写历史，body `{ nav, source }` |
 | POST | `/api/products/:id/fx` | 更新汇率，body `{ rate }` |
 | GET | `/api/products/:id/history` | 该产品净值历史 |
+| POST | `/api/products/reorder` | 保存排序，body `{ ids: [...] }` |
+| POST | `/api/institutions/rename` | 机构改名，body `{ from, to }` |
 | POST | `/api/import` | 批量替换全部持仓（备份恢复 / 迁移），body 为产品数组 |
 
 ### 行情 / 汇率代理
